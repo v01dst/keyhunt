@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "keyhunt"
-version = "0.1.0"
+version = "0.2.0"
 description = "Scan files and trees for leaked secrets (masked output). Pure Python stdlib."
 readme = "README.md"
 requires-python = ">=3.9"

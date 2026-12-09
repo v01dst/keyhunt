@@ -8,7 +8,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = [
     "PATTERNS", "Finding", "scan_text", "scan_file", "scan_tree", "main",
     "__version__",
@@ -50,10 +50,12 @@ class Finding:
     kind: str
     severity: str
     preview: str
+    line_preview: str = ""
 
     def to_dict(self):
         return {"path": self.path, "line": self.line, "col": self.col,
-                "kind": self.kind, "severity": self.severity, "preview": self.preview}
+                "kind": self.kind, "severity": self.severity, "preview": self.preview,
+                "context": self.line_preview}
 
     def __str__(self):
         return f"{self.path}:{self.line}:{self.col} [{self.severity}] {self.kind} {self.preview}"
@@ -71,16 +73,23 @@ def scan_text(text, path="<text>", patterns=None):
     for lineno, line in enumerate(text.splitlines(), start=1):
         if ALLOW_MARKER in line:
             continue
+        raw_matches = []
         seen = set()
         for kind, severity, regex in compiled:
             for m in regex.finditer(line):
-                matched = m.group(0)
                 key = (kind, m.start())
                 if key in seen:
                     continue
                 seen.add(key)
-                findings.append(Finding(path, lineno, m.start() + 1, kind,
-                                        severity, _mask(matched)))
+                raw_matches.append((kind, severity, m))
+        if not raw_matches:
+            continue
+        masked = line
+        for _kind, _sev, m in sorted(raw_matches, key=lambda t: t[2].start(), reverse=True):
+            masked = masked[:m.start()] + _mask(m.group(0)) + masked[m.end():]
+        for kind, severity, m in raw_matches:
+            findings.append(Finding(path, lineno, m.start() + 1, kind,
+                                    severity, _mask(m.group(0)), masked.strip()))
     return findings
 
 
@@ -121,6 +130,8 @@ def main(argv=None):
     p.add_argument("paths", nargs="+", help="files or directories to scan")
     p.add_argument("--json", action="store_true", help="JSON output")
     p.add_argument("--exclude", action="append", default=[], help="fnmatch glob to skip (repeatable)")
+    p.add_argument("--context", action="store_true",
+                   help="show the (masked) source line under each finding")
     p.add_argument("--fail-on", default="critical", choices=["warning", "critical"],
                    help="minimum severity that fails the run (default: critical)")
     args = p.parse_args(argv)
@@ -141,6 +152,8 @@ def main(argv=None):
     else:
         for finding in findings:
             print(finding)
+            if args.context and finding.line_preview:
+                print(f"    {finding.line_preview}")
         if findings:
             crit = sum(1 for f in findings if f.severity == "critical")
             print(f"{len(findings)} finding(s), {crit} critical", file=sys.stderr)

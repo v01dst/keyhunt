@@ -27,6 +27,13 @@ class TestKeyhunt(unittest.TestCase):
             self.assertNotIn(FAKE_GITHUB, f.preview)
             self.assertNotIn("aaaa", f.preview[5:])
 
+    def test_context_line_is_masked(self):
+        findings = scan_text(f"key = '{FAKE_AWS}' other={FAKE_GITHUB}\n")
+        self.assertTrue(findings)
+        for f in findings:
+            self.assertNotIn(FAKE_AWS, f.line_preview)
+            self.assertNotIn(FAKE_GITHUB, f.line_preview)
+
     def test_private_key_header(self):
         findings = scan_text("-----BEGIN RSA PRIVATE KEY-----\n")
         self.assertEqual([f.kind for f in findings], ["private-key"])
